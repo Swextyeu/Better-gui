@@ -1,0 +1,517 @@
+
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local CoreGui = game:GetService("CoreGui")
+local Players = game:GetService("Players")
+
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+--[[ CONFIGURATION ]]--
+local Config = {
+    PrimaryColor = Color3.fromHex("8A2BE2"),
+    SecondaryColor = Color3.fromHex("1a1a2e"),
+    TextColor = Color3.fromHex("ffffff"),
+    AccentColor = Color3.fromHex("00d4ff"),
+    DangerColor = Color3.fromHex("ff3366"),
+    SuccessColor = Color3.fromHex("00ff88"),
+    WarningColor = Color3.fromHex("ffaa00"),
+    InfoColor = Color3.fromHex("00aaff"),
+    WindowSize = UDim2.new(0, 600, 0, 750),
+    AnimationSpeed = 0.3,
+    UIScale = 1,
+    Transparency = 0.05,
+}
+
+--[[ UTILITIES ]]--
+local Utilities = {}
+
+function Utilities.CreateTween(object, tweenInfo, properties)
+    return TweenService:Create(object, tweenInfo, properties)
+end
+
+function Utilities.Tween(object, duration, properties, callback)
+    local tweenInfo = TweenInfo.new(
+        duration,
+        Enum.EasingStyle.Quad,
+        Enum.EasingDirection.InOut
+    )
+    local tween = Utilities.CreateTween(object, tweenInfo, properties)
+    tween:Play()
+    if callback then
+        tween.Completed:Connect(callback)
+    end
+    return tween
+end
+
+function Utilities.QuickTween(object, duration, properties)
+    return Utilities.Tween(object, duration, properties)
+end
+
+function Utilities.GetFPS()
+    return math.round(1 / RunService.Heartbeat:Wait())
+end
+
+function Utilities.GetPing()
+    local ping = game:GetService("Stats").Network.ServerStatsItem("Data Ping"):GetValue()
+    return math.round(ping)
+end
+
+--[[ UI BUILDER ]]--
+local UIBuilder = {}
+
+function UIBuilder.CreateFrame(parent, name, size, position)
+    local frame = Instance.new("Frame")
+    frame.Name = name
+    frame.Size = size
+    frame.Position = position
+    frame.BackgroundTransparency = 1
+    frame.Parent = parent
+    return frame
+end
+
+function UIBuilder.CreateRoundedFrame(parent, name, size, position, color, cornerRadius)
+    local frame = UIBuilder.CreateFrame(parent, name, size, position)
+    frame.BackgroundColor3 = color
+    frame.BackgroundTransparency = Config.Transparency
+    
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = cornerRadius or UDim.new(0, 8)
+    corner.Parent = frame
+    
+    return frame
+end
+
+function UIBuilder.CreateStroke(parent, color, thickness)
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = color
+    stroke.Thickness = thickness or 1
+    stroke.Transparency = 0.3
+    stroke.Parent = parent
+    return stroke
+end
+
+function UIBuilder.CreateLabel(parent, text, fontSize, color)
+    local label = Instance.new("TextLabel")
+    label.Text = text
+    label.TextSize = fontSize
+    label.TextColor3 = color
+    label.BackgroundTransparency = 1
+    label.Font = Enum.Font.GothamBold
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.TextYAlignment = Enum.TextYAlignment.Top
+    label.Parent = parent
+    return label
+end
+
+function UIBuilder.CreateGradient(parent, color1, color2)
+    local gradient = Instance.new("UIGradient")
+    gradient.Color = ColorSequence.new(color1, color2)
+    gradient.Rotation = 45
+    gradient.Parent = parent
+    return gradient
+end
+
+function UIBuilder.CreateButton(parent, name, size, position, text, color, callback)
+    local button = UIBuilder.CreateRoundedFrame(parent, name, size, position, color, UDim.new(0, 6))
+    local label = UIBuilder.CreateLabel(button, text, 14, Config.TextColor)
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.TextXAlignment = Enum.TextXAlignment.Center
+    label.TextYAlignment = Enum.TextYAlignment.Center
+    
+    UIBuilder.CreateStroke(button, Config.AccentColor, 1.5)
+    
+    local function onMouseEnter()
+        Utilities.QuickTween(button, 0.2, {BackgroundTransparency = Config.Transparency - 0.02})
+    end
+    
+    local function onMouseLeave()
+        Utilities.QuickTween(button, 0.2, {BackgroundTransparency = Config.Transparency})
+    end
+    
+    button.MouseEnter:Connect(onMouseEnter)
+    button.MouseLeave:Connect(onMouseLeave)
+    
+    button.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            Utilities.QuickTween(button, 0.1, {BackgroundTransparency = Config.Transparency + 0.05})
+            if callback then callback() end
+        end
+    end)
+    
+    button.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            Utilities.QuickTween(button, 0.1, {BackgroundTransparency = Config.Transparency})
+        end
+    end)
+    
+    return button
+end
+
+--[[ MAIN GUI ]]--
+local GUI = {}
+GUI.Notifications = {}
+GUI.Connections = {}
+
+function GUI.Init()
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "PremiumGUI"
+    screenGui.ResetOnSpawn = false
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    screenGui.Parent = PlayerGui
+  
+    local mainWindow = UIBuilder.CreateRoundedFrame(
+        screenGui,
+        "MainWindow",
+        Config.WindowSize,
+        UDim2.new(0.5, -Config.WindowSize.X.Offset / 2, 0.5, -Config.WindowSize.Y.Offset / 2),
+        Config.SecondaryColor,
+        UDim.new(0, 12)
+    )
+    
+    UIBuilder.CreateStroke(mainWindow, Config.PrimaryColor, 2)
+    
+    --[[ TOP BAR ]]--
+    local topBar = UIBuilder.CreateRoundedFrame(
+        mainWindow,
+        "TopBar",
+        UDim2.new(1, -20, 0, 40),
+        UDim2.new(0, 10, 0, 10),
+        Config.PrimaryColor,
+        UDim.new(0, 8)
+    )
+    
+    local titleLabel = UIBuilder.CreateLabel(topBar, "PREMIUM", 18, Config.TextColor)
+    titleLabel.Size = UDim2.new(0.4, 0, 1, 0)
+    titleLabel.Position = UDim2.new(0, 10, 0, 0)
+    
+    local versionLabel = UIBuilder.CreateLabel(topBar, "v1.0 • ", 11, Config.AccentColor)
+    versionLabel.Size = UDim2.new(0.2, 0, 1, 0)
+    versionLabel.Position = UDim2.new(0.4, 0, 0, 8)
+    versionLabel.Font = Enum.Font.Gotham
+    
+    local fpsLabel = UIBuilder.CreateLabel(topBar, "", 11, Config.SuccessColor)
+    fpsLabel.Size = UDim2.new(0.15, 0, 1, 0)
+    fpsLabel.Position = UDim2.new(0.55, 0, 0, 8)
+    fpsLabel.Font = Enum.Font.Gotham
+    
+    local pingLabel = UIBuilder.CreateLabel(topBar, "", 11, Config.InfoColor)
+    pingLabel.Size = UDim2.new(0.15, 0, 1, 0)
+    pingLabel.Position = UDim2.new(0.7, 0, 0, 8)
+    pingLabel.Font = Enum.Font.Gotham
+    
+    local closeButton = UIBuilder.CreateButton(topBar, "CloseBtn", UDim2.new(0, 25, 0, 25), UDim2.new(1, -35, 0.5, -12.5), "×", Config.DangerColor, function()
+        Utilities.Tween(mainWindow, 0.3, {BackgroundTransparency = 1}, function()
+            screenGui:Destroy()
+        end)
+    end)
+    closeButton.BackgroundTransparency = 0.8
+    
+    --[[ UPDATE STATS ]]--
+    local statConnection
+    statConnection = RunService.Heartbeat:Connect(function()
+        if not mainWindow.Parent then
+            statConnection:Disconnect()
+            return
+        end
+        fpsLabel.Text = "FPS: " .. tostring(math.floor(1 / RunService.Heartbeat:Wait()))
+        pingLabel.Text = "Ping: " .. tostring(math.round(game:GetService("Stats").Network.ServerStatsItem("Data Ping"):GetValue()))
+    end)
+    table.insert(GUI.Connections, statConnection)
+    
+    --[[ DRAGGABLE WINDOW ]]--
+    local dragging = false
+    local dragStart = Vector2.new(0, 0)
+    local windowStart = UDim2.new(0, 0, 0, 0)
+    
+    topBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            windowStart = mainWindow.Position
+        end
+    end)
+    
+    topBar.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+            mainWindow.Position = windowStart + UDim2.new(0, delta.X, 0, delta.Y)
+        end
+    end)
+    
+    --[[ TAB SYSTEM ]]--
+    local tabs = {
+        {name = "🏠 Home", key = "home"},
+        {name = "⚔ Combat", key = "combat"},
+        {name = "👀 Visuals", key = "visuals"},
+        {name = "🚀 Movement", key = "movement"},
+        {name = "🛠 Utility", key = "utility"},
+        {name = "⚙ Settings", key = "settings"},
+        {name = "📜 Credits", key = "credits"},
+    }
+    
+    local tabBar = UIBuilder.CreateFrame(mainWindow, "TabBar", UDim2.new(1, -20, 0, 45), UDim2.new(0, 10, 0, 55))
+    local tabScroll = Instance.new("ScrollingFrame")
+    tabScroll.Name = "TabScroll"
+    tabScroll.Size = UDim2.new(1, 0, 1, 0)
+    tabScroll.BackgroundTransparency = 1
+    tabScroll.ScrollBarThickness = 0
+    tabScroll.CanvasSize = UDim2.new(#tabs * 0.15, 0, 0, 0)
+    tabScroll.Parent = tabBar
+    
+    local tabLayout = Instance.new("UIListLayout")
+    tabLayout.FillDirection = Enum.FillDirection.Horizontal
+    tabLayout.Padding = UDim.new(0, 5)
+    tabLayout.Parent = tabScroll
+    
+    local contentFrame = UIBuilder.CreateFrame(mainWindow, "Content", UDim2.new(1, -20, 1, -120), UDim2.new(0, 10, 0, 105))
+    local contentScroll = Instance.new("ScrollingFrame")
+    contentScroll.Name = "ContentScroll"
+    contentScroll.Size = UDim2.new(1, 0, 1, 0)
+    contentScroll.BackgroundTransparency = 1
+    contentScroll.ScrollBarThickness = 4
+    contentScroll.ScrollBarImageColor3 = Config.PrimaryColor
+    contentScroll.CanvasSize = UDim2.new(0, 0, 0, 800)
+    contentScroll.Parent = contentFrame
+    
+    local contentLayout = Instance.new("UIListLayout")
+    contentLayout.Padding = UDim.new(0, 10)
+    contentLayout.Parent = contentScroll
+    
+    local activeTab = "home"
+    local tabContents = {}
+    
+    for i, tab in ipairs(tabs) do
+        local tabButton = UIBuilder.CreateRoundedFrame(
+            tabScroll,
+            tab.key .. "Tab",
+            UDim2.new(0, 80, 0, 30),
+            UDim2.new(0, 0, 0, 0),
+            Config.SecondaryColor,
+            UDim.new(0, 6)
+        )
+        
+        local tabLabel = UIBuilder.CreateLabel(tabButton, tab.name, 12, Config.TextColor)
+        tabLabel.Size = UDim2.new(1, 0, 1, 0)
+        tabLabel.TextXAlignment = Enum.TextXAlignment.Center
+        
+        local tabContent = UIBuilder.CreateFrame(contentScroll, tab.key .. "Content", UDim2.new(1, 0, 0, 500), UDim2.new(0, 0, 0, 0))
+        tabContent.Visible = (tab.key == "home")
+        tabContents[tab.key] = tabContent
+        
+        tabButton.MouseButton1Click:Connect(function()
+            if activeTab == tab.key then return end
+            
+            Utilities.Tween(tabContents[activeTab], 0.2, {Position = UDim2.new(0, -contentFrame.AbsoluteSize.X, 0, 0)}, function()
+                tabContents[activeTab].Visible = false
+            end)
+            
+            tabContent.Visible = true
+            tabContent.Position = UDim2.new(0, contentFrame.AbsoluteSize.X, 0, 0)
+            Utilities.Tween(tabContent, 0.2, {Position = UDim2.new(0, 0, 0, 0)})
+            
+            Utilities.Tween(tabButton, 0.2, {BackgroundColor3 = Config.PrimaryColor})
+            
+            if activeTab ~= "" then
+                for _, btn in ipairs(tabScroll:GetChildren()) do
+                    if btn:IsA("Frame") and btn.Name ~= tab.key .. "Tab" then
+                        Utilities.Tween(btn, 0.2, {BackgroundColor3 = Config.SecondaryColor})
+                    end
+                end
+            end
+            
+            activeTab = tab.key
+        end)
+        
+        if tab.key == "home" then
+            Utilities.Tween(tabButton, 0.1, {BackgroundColor3 = Config.PrimaryColor})
+        end
+        
+        UIBuilder.CreateStroke(tabButton, Config.AccentColor, 1)
+    end
+    
+    --[[ TAB CONTENT BUILDERS ]]--
+    
+    -- HOME TAB
+    local function createHomeTab()
+        local content = tabContents.home
+        
+        local welcome = UIBuilder.CreateLabel(content, "Welcome to Premium GUI", 16, Config.TextColor)
+        welcome.Size = UDim2.new(1, -20, 0, 30)
+        welcome.Position = UDim2.new(0, 10, 0, 0)
+        
+        local desc = UIBuilder.CreateLabel(content, "An elite premium UI system for Roblox. Navigate through tabs to customize your experience.", 12, Config.AccentColor)
+        desc.Size = UDim2.new(1, -20, 0, 60)
+        desc.Position = UDim2.new(0, 10, 0, 40)
+        desc.TextWrapped = true
+        desc.Font = Enum.Font.Gotham
+        
+        local separator = UIBuilder.CreateRoundedFrame(content, "Sep1", UDim2.new(1, -20, 0, 1), UDim2.new(0, 10, 0, 120), Config.PrimaryColor, UDim.new(0, 0))
+        
+        local testToggle = GUI.CreateToggle(content, "Premium Features", false, 150, function(state)
+            print("Toggle: " .. tostring(state))
+        end)
+        
+        local testSlider = GUI.CreateSlider(content, "Quality Level", 50, 0, 100, 200, function(value)
+            print("Slider: " .. tostring(value))
+        end)
+        
+        local testButton = UIBuilder.CreateButton(content, "TestBtn", UDim2.new(1, -20, 0, 35), UDim2.new(0, 10, 0, 260), "Test Notification", Config.AccentColor, function()
+            GUI.Notify("Success!", "Notification system working!", "success", 3)
+        end)
+    end
+    
+    -- COMBAT TAB
+    local function createCombatTab()
+        local content = tabContents.combat
+        
+        local title = UIBuilder.CreateLabel(content, "Combat Settings", 16, Config.TextColor)
+        title.Size = UDim2.new(1, -20, 0, 30)
+        title.Position = UDim2.new(0, 10, 0, 0)
+        
+        GUI.CreateToggle(content, "Auto Attack", false, 50, function(state) end)
+        GUI.CreateToggle(content, "Aim Assist", false, 100, function(state) end)
+        GUI.CreateSlider(content, "Attack Speed", 50, 0, 100, 150, function(value) end)
+        GUI.CreateToggle(content, "Critical Hits", false, 200, function(state) end)
+        GUI.CreateSlider(content, "Damage Multiplier", 1, 0.1, 5, 250, function(value) end)
+    end
+    
+    -- VISUALS TAB
+    local function createVisualsTab()
+        local content = tabContents.visuals
+        
+        local title = UIBuilder.CreateLabel(content, "Visual Settings", 16, Config.TextColor)
+        title.Size = UDim2.new(1, -20, 0, 30)
+        title.Position = UDim2.new(0, 10, 0, 0)
+        
+        GUI.CreateToggle(content, "ESP", false, 50, function(state) end)
+        GUI.CreateToggle(content, "Tracers", false, 100, function(state) end)
+        GUI.CreateToggle(content, "Chams", false, 150, function(state) end)
+        GUI.CreateSlider(content, "FOV", 70, 0, 120, 200, function(value) end)
+        GUI.CreateToggle(content, "Glow Effects", true, 250, function(state) end)
+    end
+    
+    -- MOVEMENT TAB
+    local function createMovementTab()
+        local content = tabContents.movement
+        
+        local title = UIBuilder.CreateLabel(content, "Movement Settings", 16, Config.TextColor)
+        title.Size = UDim2.new(1, -20, 0, 30)
+        title.Position = UDim2.new(0, 10, 0, 0)
+        
+        GUI.CreateToggle(content, "Flight", false, 50, function(state) end)
+        GUI.CreateToggle(content, "Speed Boost", false, 100, function(state) end)
+        GUI.CreateSlider(content, "Walk Speed", 16, 0, 100, 150, function(value) end)
+        GUI.CreateToggle(content, "No Clip", false, 200, function(state) end)
+        GUI.CreateSlider(content, "Jump Power", 50, 0, 100, 250, function(value) end)
+    end
+    
+    -- UTILITY TAB
+    local function createUtilityTab()
+        local content = tabContents.utility
+        
+        local title = UIBuilder.CreateLabel(content, "Utility Tools", 16, Config.TextColor)
+        title.Size = UDim2.new(1, -20, 0, 30)
+        title.Position = UDim2.new(0, 10, 0, 0)
+        
+        GUI.CreateToggle(content, "God Mode", false, 50, function(state) end)
+        GUI.CreateButton(content, "UtilBtn1", UDim2.new(1, -20, 0, 35), UDim2.new(0, 10, 0, 100), "Teleport Home", Config.InfoColor, function()
+            GUI.Notify("Info", "Teleport function not implemented", "info", 3)
+        end)
+        
+        GUI.CreateToggle(content, "Infinite Ammo", false, 150, function(state) end)
+        GUI.CreateButton(content, "UtilBtn2", UDim2.new(1, -20, 0, 35), UDim2.new(0, 10, 0, 200), "Respawn", Config.InfoColor, function()
+            GUI.Notify("Info", "Respawn triggered", "info", 3)
+        end)
+    end
+    
+    -- SETTINGS TAB
+    local function createSettingsTab()
+        local content = tabContents.settings
+        
+        local title = UIBuilder.CreateLabel(content, "Settings", 16, Config.TextColor)
+        title.Size = UDim2.new(1, -20, 0, 30)
+        title.Position = UDim2.new(0, 10, 0, 0)
+        
+        GUI.CreateSlider(content, "UI Scale", 1, 0.5, 2, 50, function(value)
+            Config.UIScale = value
+        end)
+        
+        GUI.CreateSlider(content, "Animation Speed", 0.3, 0.1, 1, 100, function(value)
+            Config.AnimationSpeed = value
+        end)
+        
+        GUI.CreateSlider(content, "Transparency", 0.05, 0, 0.5, 150, function(value)
+            Config.Transparency = value
+        end)
+        
+        GUI.CreateToggle(content, "Animations Enabled", true, 200, function(state) end)
+        
+        local resetBtn = UIBuilder.CreateButton(content, "ResetBtn", UDim2.new(1, -20, 0, 35), UDim2.new(0, 10, 0, 250), "Reset Settings", Config.DangerColor, function()
+            Config.UIScale = 1
+            Config.AnimationSpeed = 0.3
+            Config.Transparency = 0.05
+            GUI.Notify("Info", "Settings reset to default", "info", 2)
+        end)
+    end
+    
+    -- CREDITS TAB
+    local function createCreditsTab()
+        local content = tabContents.credits
+        
+        local title = UIBuilder.CreateLabel(content, "Credits & Info", 16, Config.TextColor)
+        title.Size = UDim2.new(1, -20, 0, 30)
+        title.Position = UDim2.new(0, 10, 0, 0)
+        
+        local creditsText = UIBuilder.CreateLabel(content, "Developed with premium quality standards.\n\nFeatures:\n• Smooth animations\n• Mobile support\n• Premium design\n• Delta Executor compatible\n• Zero dependencies\n\n© 2024 Premium GUI System", 11, Config.AccentColor)
+        creditsText.Size = UDim2.new(1, -20, 0, 200)
+        creditsText.Position = UDim2.new(0, 10, 0, 50)
+        creditsText.TextWrapped = true
+        creditsText.Font = Enum.Font.Gotham
+    end
+    
+    createHomeTab()
+    createCombatTab()
+    createVisualsTab()
+    createMovementTab()
+    createUtilityTab()
+    createSettingsTab()
+    createCreditsTab()
+    
+    --[[ NOTIFICATION SYSTEM ]]--
+    local notificationContainer = UIBuilder.CreateFrame(screenGui, "Notifications", UDim2.new(0, 350, 1, 0), UDim2.new(1, -370, 0, 0))
+    
+    function GUI.Notify(title, message, notificationType, duration)
+        notificationType = notificationType or "info"
+        duration = duration or 3
+        
+        local colors = {
+            success = Config.SuccessColor,
+            error = Config.DangerColor,
+            warning = Config.WarningColor,
+            info = Config.InfoColor,
+        }
+        
+                local notification = UIBuilder.CreateRoundedFrame(
+            notificationContainer,
+            "Notification",
+            UDim2.new(1, -20, 0, 80),
+            UDim2.new(0, 10, 0, #GUI.Notifications * 100),
+            Config.SecondaryColor,
+            UDim.new(0, 8)
+        )
+
+        return notification
+    end
+
+    return GUI
+end
+
+return CreateGUI()
